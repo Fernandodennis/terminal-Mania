@@ -1,5 +1,5 @@
 #include <cstddef>
-#include <iostream>
+#include "parser.hpp"
 #include <fstream>
 #include <sstream>
 #include <vector>
@@ -7,13 +7,6 @@
 #include <cmath>
 #include <algorithm>
 using namespace std;
-
-struct note{
-    int lane;
-    int time;
-    int endTime;
-    bool hold;
-};
 
 vector<note> osuParser(const string& filepth, string& audio){
     vector<note> notes;

@@ -1,17 +1,132 @@
 #include <ncurses.h>
+#include <chrono>
+#include <vector>
+#include <string>
+#include <cmath>
+#include "parser.hpp"
+#include <stb_vorbis.c>
+#define MINIAUDIO_IMPLEMENTATION
+#include <miniaudio.h>
 
+int main() {
+    std::string audioFile;
+    std::vector<note> notes = osuParser("Turbo - A Cruel Angel's Thesis (Eurobeat Remix) (leledorf) [leledrea's Insane].osu", audioFile);
 
+    ma_engine engine;
+    if(ma_engine_init(NULL, &engine) != MA_SUCCESS){
+        return 1;
+    }
 
-int main(){
+    ma_sound music;
+    if(ma_sound_init_from_file(&engine, audioFile.c_str(), 0, NULL, NULL, &music) != MA_SUCCESS){
+        ma_engine_uninit(&engine);
+        return 1;
+    }
+
     initscr();
+    noecho();
+    curs_set(0);
+    nodelay(stdscr, TRUE);
+
     int height, width;
     getmaxyx(stdscr, height, width);
-    int startX = (width-16)/2;
-    int hitLineY = height-4;
-    mvprintw(hitLineY, startX, "[==][==][==][==]");
-    refresh();
+    int startX = (width - 16) / 2;
+    int hitLineY = height - 4;
 
-    getch();
+    float rowsPerMs = 0.025f;
+    int score = 0;
+    int combo = 0;
+    int offset = 10;
+    std::string lastJudgment = "";
+    ma_sound_start(&music);
+
+    while (true) {
+        float curSec = 0.0f;
+        ma_sound_get_cursor_in_seconds(&music, &curSec);
+        int currentMs = static_cast<int>(curSec * 1000.0f) + offset;
+
+        // 1. Check key presses (drain all queued keys in this frame)
+        int ch;
+        while ((ch = getch()) != ERR) {
+            if (ch == 'q' || ch == 'Q') {
+                ma_engine_uninit(&engine);
+                endwin();
+                return 0;
+            }
+
+            if (ch == '-') offset -= 10;
+            if (ch == '=' || ch == '+') offset += 10;
+
+            int pressedLane = -1;
+            if (ch == 'd' || ch == 'D') pressedLane = 0;
+            else if (ch == 'f' || ch == 'F') pressedLane = 1;
+            else if (ch == 'j' || ch == 'J') pressedLane = 2;
+            else if (ch == 'k' || ch == 'K') pressedLane = 3;
+
+            // Find the earliest unhit note in pressedLane within 150ms
+            if (pressedLane != -1) {
+                for (auto& n : notes) {
+                    if (!n.hit && n.lane == pressedLane) {
+                        int diff = std::abs(n.time - currentMs);
+                        if (diff <= 150) {
+                            n.hit = true;
+                            if (diff <= 50) {
+                                lastJudgment = "PERFECT!";
+                                score += 300;
+                            } else if (diff <= 100) {
+                                lastJudgment = "GREAT";
+                                score += 100;
+                            } else {
+                                lastJudgment = "BAD";
+                                score += 50;
+                            }
+                            combo++;
+                            break; // Only hit one note per keypress
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Check for notes that fell past the hit window (Misses)
+        for (auto& n : notes) {
+            if (!n.hit && currentMs - n.time > 150) {
+                n.hit = true;
+                lastJudgment = "MISS";
+                combo = 0;
+            }
+        }
+
+        // 3. Draw UI, Receptors, and Unhit Notes
+        erase();
+        mvprintw(0, 2, "Score: %d | Combo: %d | Time: %d ms | Q to quit", score, combo, currentMs);
+        mvprintw(hitLineY, startX, "[==][==][==][==]");
+        mvprintw(hitLineY + 1, startX, " D   F   J   K  ");
+        mvprintw(hitLineY - 2, startX + 4, "%s", lastJudgment.c_str());
+
+        for (const auto& n : notes) {
+            if (n.hit) continue; // Don't draw notes already hit or missed
+
+            int timeUntilHit = n.time - currentMs;
+            int noteY = hitLineY - static_cast<int>(timeUntilHit * rowsPerMs);
+
+            if (noteY >= 1 && noteY <= hitLineY) {
+                int noteX = startX + (n.lane * 4);
+                mvprintw(noteY, noteX, "[##]");
+            }
+        }
+
+        refresh();
+        napms(16);
+    }
+
+    ma_sound_uninit(&music);
+    ma_engine_uninit(&engine);
     endwin();
     return 0;
 }
+
+//note for update:
+// make a working main menu and add more songs
+// add a scoreboard
+// add a result board after every song
