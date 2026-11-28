@@ -1,5 +1,7 @@
 #include <ncurses.h>
 
+
+
 int main(){
     initscr();
     int height, width;
