@@ -24,6 +24,10 @@ int main() {
     }
 
     initscr();
+    start_color();
+    use_default_colors();
+    init_pair(1, COLOR_WHITE, -1);
+    init_pair(2, COLOR_BLUE, -1);
     noecho();
     curs_set(0);
     nodelay(stdscr, TRUE);
@@ -39,6 +43,7 @@ int main() {
     int offset = 10;
     std::string lastJudgment = "";
     ma_sound_start(&music);
+    int laneFlash[4] = {0,0,0,0};
 
     while (true) {
         float curSec = 0.0f;
@@ -65,6 +70,7 @@ int main() {
 
             // Find the earliest unhit note in pressedLane within 150ms
             if (pressedLane != -1) {
+                laneFlash[pressedLane] = 5;
                 for (auto& n : notes) {
                     if (!n.hit && n.lane == pressedLane) {
                         int diff = std::abs(n.time - currentMs);
@@ -100,7 +106,13 @@ int main() {
         // 3. Draw UI, Receptors, and Unhit Notes
         erase();
         mvprintw(0, 2, "Score: %d | Combo: %d | Time: %d ms | Q to quit", score, combo, currentMs);
-        mvprintw(hitLineY, startX, "[==][==][==][==]");
+        for(int i=0; i<4; i++){
+            int pair = (laneFlash[i]>0) ? 2 : 1;
+            attron(COLOR_PAIR(pair) | A_BOLD);
+            mvprintw(hitLineY, startX + (i*4), "[==]");
+            attroff(COLOR_PAIR(pair) | A_BOLD);
+            if(laneFlash[i]>0) laneFlash[i]--;
+        }
         mvprintw(hitLineY + 1, startX, " D   F   J   K  ");
         mvprintw(hitLineY - 2, startX + 4, "%s", lastJudgment.c_str());
 
@@ -130,3 +142,5 @@ int main() {
 // make a working main menu and add more songs
 // add a scoreboard
 // add a result board after every song
+//devlog:
+// made em blinking, documentation soon
