@@ -1,5 +1,4 @@
 #include <ncurses.h>
-#include <chrono>
 #include <vector>
 #include <string>
 #include <cmath>
@@ -7,10 +6,11 @@
 #include <stb_vorbis.c>
 #define MINIAUDIO_IMPLEMENTATION
 #include <miniaudio.h>
+using namespace std;
 
 int main() {
-    std::string audioFile;
-    std::vector<note> notes = osuParser("Turbo - A Cruel Angel's Thesis (Eurobeat Remix) (leledorf) [leledrea's Insane].osu", audioFile);
+    string audioFile;
+    vector<note> notes = osuParser("Turbo - A Cruel Angel's Thesis (Eurobeat Remix) (leledorf) [leledrea's Insane].osu", audioFile);
 
     ma_engine engine;
     if(ma_engine_init(NULL, &engine) != MA_SUCCESS){
@@ -23,14 +23,14 @@ int main() {
         return 1;
     }
 
-    initscr();
-    start_color();
-    use_default_colors();
+    initscr(); //initialize screen
+    start_color(); //start color
+    use_default_colors(); //allows -1 as transparent
     init_pair(1, COLOR_WHITE, -1);
     init_pair(2, COLOR_BLUE, -1);
     noecho();
     curs_set(0);
-    nodelay(stdscr, TRUE);
+    nodelay(stdscr, TRUE); //dont pause when getch() checks for keypress
 
     int height, width;
     getmaxyx(stdscr, height, width);
@@ -41,7 +41,7 @@ int main() {
     int score = 0;
     int combo = 0;
     int offset = 10;
-    std::string lastJudgment = "";
+    string lastJudgment = "";
     ma_sound_start(&music);
     int laneFlash[4] = {0,0,0,0};
 
@@ -73,7 +73,7 @@ int main() {
                 laneFlash[pressedLane] = 5;
                 for (auto& n : notes) {
                     if (!n.hit && n.lane == pressedLane) {
-                        int diff = std::abs(n.time - currentMs);
+                        int diff = abs(n.time - currentMs);
                         if (diff <= 150) {
                             n.hit = true;
                             if (diff <= 50) {
@@ -144,3 +144,23 @@ int main() {
 // add a result board after every song
 //devlog:
 // made em blinking, documentation soon
+//function documentations:
+// ma_engine engine and its error detector
+// ma_engine is a C struct that holds audio device state
+// and ma_engine_init(config, &engine) fills the empty struct
+// with live speaker connections and returns a status code.
+
+//ma_sound and ma_sound_init_from_file()
+// ma_sound is the same C struct representing 1 playable audio track
+// (decoder, volume, pitch, loop state, current playback cursor)
+// ma_sound_init_from_file() loads audio file and attaches it to &engine
+// so it could output actually play the sound. there are 6 arguments in order:
+// ma_sound_init_from_file(&engine, audioFile.c_str(), 0, NULL, NULL, &music)
+// &engine->pointer to initialized audio engine
+// audioFile.c_str()->file path of the song converted from string to C const char*
+// 0->(ma_uint32 flags)->bitmask flags for how to load audio (0 means default stream from disk, ma_sound_flag_decode means decode entire song to ram up front)
+// NULL->(ma_sound_group*)optional sound group("music" or "sfx" volume channel), null puts it to main master output
+// NULL->(ma_fence*)optional async fence object to wait for background loading to finish, null skips this
+// &music->(ma_sound*) pointer to empty 'ma_sound music' struct which gets filled with loaded decoder and playback state
+
+//
