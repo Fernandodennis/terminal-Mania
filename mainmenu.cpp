@@ -4,7 +4,6 @@
 #include <cmath>
 #include <algorithm>
 #include <chrono>
-#include <fstream>
 #include <filesystem>
 #include "parser.hpp"
 #include <stb_vorbis.c>
@@ -15,19 +14,19 @@ using namespace std;
 namespace fs = std::filesystem;
 
 // ==========================================
-// STRUCT UNTUK LAGU (sesuai materi struct)
+// STRUCT UNTUK MENYIMPAN INFO LAGU
+// (materi struct)
 // ==========================================
 struct SongInfo {
     string osuPath;      // Path lengkap file .osu
     string displayName;  // Nama lagu untuk ditampilkan
-    int highscore;       // Highscore dari file .txt
 };
 
 // ==========================================
-// FUNGSI SCAN FOLDER (FITUR 1: DETEKSI FILE .osu)
+// FITUR 1: SCAN FOLDER UNTUK DETEKSI FILE .osu
 // ==========================================
-// Menggunakan std::filesystem untuk membaca isi folder
-// Sesuai materi Pertemuan 9 (File Text) dan struct
+// Fungsi ini membaca semua file .osu di folder "songs"
+// Menggunakan std::filesystem (materi file/directory)
 vector<SongInfo> scanSongs(const string& folder) {
     vector<SongInfo> songs;
     
@@ -38,7 +37,7 @@ vector<SongInfo> scanSongs(const string& folder) {
     
     // Perulangan untuk setiap file di folder (materi Pertemuan 4)
     for (const auto& entry : fs::directory_iterator(folder)) {
-        // Cek apakah file berekstensi .osu
+        // Cek apakah file berekstensi .osu (percabangan)
         if (entry.is_regular_file() && entry.path().extension() == ".osu") {
             SongInfo song;
             song.osuPath = entry.path().string();
@@ -51,26 +50,6 @@ vector<SongInfo> scanSongs(const string& folder) {
             }
             song.displayName = filename;
             
-            // Baca highscore dari file .txt (materi Pertemuan 9)
-            fs::path scorePath = entry.path();
-            scorePath.replace_extension(".txt");
-            song.highscore = 0;
-            
-            if (fs::exists(scorePath)) {
-                ifstream in(scorePath);
-                if (in.is_open()) {
-                    in >> song.highscore;
-                    in.close();
-                }
-            } else {
-                // Buat file .txt baru jika belum ada
-                ofstream out(scorePath);
-                if (out.is_open()) {
-                    out << "0";
-                    out.close();
-                }
-            }
-            
             songs.push_back(song);
         }
     }
@@ -79,37 +58,14 @@ vector<SongInfo> scanSongs(const string& folder) {
 }
 
 // ==========================================
-// FUNGSI SIMPAN SCORE (FITUR 3 & 5)
+// FITUR 2: MAIN MENU UNTUK MEMILIH LAGU
 // ==========================================
-void saveHighscore(const string& osuPath, int score) {
-    fs::path scorePath = osuPath;
-    scorePath.replace_extension(".txt");
-    
-    // Baca highscore lama
-    int oldHighscore = 0;
-    ifstream in(scorePath);
-    if (in.is_open()) {
-        in >> oldHighscore;
-        in.close();
-    }
-    
-    // Simpan jika skor baru lebih tinggi (percabangan)
-    if (score > oldHighscore) {
-        ofstream out(scorePath);
-        if (out.is_open()) {
-            out << score;
-            out.close();
-        }
-    }
-}
-
-// ==========================================
-// FUNGSI MAIN MENU (FITUR 2 & 5)
-// ==========================================
+// Fungsi ini menampilkan daftar lagu dan memungkinkan user memilih
+// Menggunakan perulangan while, for, dan percabangan if
 int showMainMenu(vector<SongInfo>& songList, int& selectedSong) {
-    int menuChoice = 0;
-    int scrollOffset = 0;
-    const int maxVisibleSongs = 10;
+    int menuChoice = 0;       // Indeks lagu yang sedang dipilih
+    int scrollOffset = 0;     // Untuk scrolling jika lagu banyak
+    const int maxVisibleSongs = 10; // Maksimal lagu yang tampil di layar
     
     // Perulangan while untuk menu (materi Pertemuan 4)
     while (true) {
@@ -122,7 +78,7 @@ int showMainMenu(vector<SongInfo>& songList, int& selectedSong) {
         mvprintw(3, (width - 28)/2, "Total songs: %d", (int)songList.size());
         mvprintw(5, (width - 20)/2, "SELECT A SONG:");
         
-        // Logika scrolling
+        // Logika scrolling (percabangan)
         if (menuChoice < scrollOffset) scrollOffset = menuChoice;
         if (menuChoice >= scrollOffset + maxVisibleSongs) 
             scrollOffset = menuChoice - maxVisibleSongs + 1;
@@ -136,9 +92,7 @@ int showMainMenu(vector<SongInfo>& songList, int& selectedSong) {
             // Highlight lagu yang dipilih (percabangan)
             if (i == menuChoice) attron(A_REVERSE | A_BOLD);
             
-            // FITUR 5: Tampilkan highscore
-            mvprintw(yPos, (width - 60)/2, "%-40s | HS: %6d", 
-                     songList[i].displayName.c_str(), songList[i].highscore);
+            mvprintw(yPos, (width - 50)/2, "%-40s", songList[i].displayName.c_str());
             
             if (i == menuChoice) attroff(A_REVERSE | A_BOLD);
         }
@@ -147,19 +101,21 @@ int showMainMenu(vector<SongInfo>& songList, int& selectedSong) {
         mvprintw(height - 2, 2, "W/S: Navigate | ENTER: Play | Q: Quit");
         refresh();
         
-        // Input user
+        // Input user (materi getch)
         int ch = getch();
-        if (ch == 'q' || ch == 'Q') return -1;
+        if (ch == 'q' || ch == 'Q') return -1; // Keluar
         
+        // Navigasi menu (percabangan)
         if ((ch == 'w' || ch == 'W' || ch == KEY_UP) && !songList.empty())
             menuChoice = (menuChoice - 1 + songList.size()) % songList.size();
         
         if ((ch == 's' || ch == 'S' || ch == KEY_DOWN) && !songList.empty())
             menuChoice = (menuChoice + 1) % songList.size();
         
+        // Pilih lagu (percabangan)
         if ((ch == '\n' || ch == KEY_ENTER) && !songList.empty()) {
             selectedSong = menuChoice;
-            return 1;
+            return 1; // Mulai game
         }
         
         napms(30);
@@ -192,133 +148,10 @@ void showCountdown() {
 }
 
 // ==========================================
-// FUNGSI PAUSE MENU
-// ==========================================
-bool showPauseMenu() {
-    int choice = 0;
-    while (true) {
-        erase();
-        int height, width;
-        getmaxyx(stdscr, height, width);
-        
-        mvprintw(height/2 - 3, (width - 20)/2, "=== PAUSED ===");
-        
-        if (choice == 0) attron(A_REVERSE | A_BOLD);
-        mvprintw(height/2 - 1, (width - 20)/2, "Resume");
-        if (choice == 0) attroff(A_REVERSE | A_BOLD);
-        
-        if (choice == 1) attron(A_REVERSE | A_BOLD);
-        mvprintw(height/2 + 1, (width - 20)/2, "Quit to Menu");
-        if (choice == 1) attroff(A_REVERSE | A_BOLD);
-        
-        mvprintw(height - 2, (width - 30)/2, "W/S: Navigate | ENTER: Select");
-        refresh();
-        
-        int ch = getch();
-        if (ch == 'w' || ch == 'W' || ch == KEY_UP) choice = 0;
-        if (ch == 's' || ch == 'S' || ch == KEY_DOWN) choice = 1;
-        if (ch == '\n' || ch == KEY_ENTER) {
-            if (choice == 0) return false;
-            else return true;
-        }
-        if (ch == 27) return false;
-        napms(30);
-    }
-}
-
-// ==========================================
-// FUNGSI RESULT SCREEN (FITUR 3 & 4)
-// ==========================================
-void showResultScreen(SongInfo& song, int finalScore, int maxCombo, 
-                      int p, int g, int b, int m, bool failed) {
-    // Hitung total note dan akurasi
-    int totalNotes = p + g + b + m;
-    float accuracy = 0.0f;
-    if (totalNotes > 0) {
-        accuracy = ((p * 100.0f) + (g * 66.0f) + (b * 33.0f)) / totalNotes;
-    }
-    
-    // Simpan highscore (FITUR 5)
-    saveHighscore(song.osuPath, finalScore);
-    
-    // Baca highscore terbaru
-    fs::path scorePath = song.osuPath;
-    scorePath.replace_extension(".txt");
-    int highscore = 0;
-    ifstream in(scorePath);
-    if (in.is_open()) {
-        in >> highscore;
-        in.close();
-    }
-    
-    // FITUR 4: Tampilkan result sampai user menekan tombol
-    while (true) {
-        erase();
-        int height, width;
-        getmaxyx(stdscr, height, width);
-        
-        // Header
-        if (failed) {
-            attron(COLOR_PAIR(3) | A_BOLD);
-            mvprintw(height/2 - 10, (width - 30)/2, "=== SONG FAILED ===");
-            attroff(COLOR_PAIR(3) | A_BOLD);
-        } else {
-            attron(A_BOLD);
-            mvprintw(height/2 - 10, (width - 30)/2, "=== SONG FINISHED ===");
-            attroff(A_BOLD);
-        }
-        
-        // Nama lagu
-        mvprintw(height/2 - 8, (width - 40)/2, "Song: %s", song.displayName.c_str());
-        
-        // Score & Combo
-        mvprintw(height/2 - 6, (width - 30)/2, "Final Score: %d", finalScore);
-        mvprintw(height/2 - 4, (width - 30)/2, "Max Combo: %d", maxCombo);
-        
-        // Akurasi
-        attron(A_BOLD);
-        mvprintw(height/2 - 2, (width - 30)/2, "Accuracy: %.2f%%", accuracy);
-        attroff(A_BOLD);
-        
-        // Detail judgment (FITUR 3)
-        attron(COLOR_PAIR(2));
-        mvprintw(height/2, (width - 30)/2, "PERFECT: %d", p);
-        attroff(COLOR_PAIR(2));
-        mvprintw(height/2 + 1, (width - 30)/2, "GREAT:   %d", g);
-        mvprintw(height/2 + 2, (width - 30)/2, "BAD:     %d", b);
-        mvprintw(height/2 + 3, (width - 30)/2, "MISS:    %d", m);
-        
-        // Total note
-        mvprintw(height/2 + 5, (width - 30)/2, "Total Notes: %d", totalNotes);
-        
-        // Highscore
-        if (finalScore > highscore) {
-            attron(A_BLINK | A_BOLD);
-            mvprintw(height/2 + 7, (width - 30)/2, "*** NEW HIGHSCORE! ***");
-            attroff(A_BLINK | A_BOLD);
-        } else {
-            mvprintw(height/2 + 7, (width - 30)/2, "Highscore: %d", highscore);
-        }
-        
-        // FITUR 4: Petunjuk untuk kembali ke menu
-        attron(A_BOLD);
-        mvprintw(height - 2, (width - 40)/2, "Press ENTER to return to Main Menu");
-        attroff(A_BOLD);
-        
-        refresh();
-        
-        // Tunggu input user
-        int ch = getch();
-        if (ch == '\n' || ch == KEY_ENTER || ch == 'q' || ch == 'Q') break;
-        napms(30);
-    }
-}
-
-// ==========================================
 // MAIN FUNCTION
 // ==========================================
 int main() {
-    // FITUR 1: Scan folder songs
+    // FITUR 1: Scan folder songs untuk deteksi file .osu
     vector<SongInfo> songList = scanSongs("songs");
     
     // Inisialisasi ncurses
@@ -350,7 +183,7 @@ int main() {
         
         // FITUR 2: Tampilkan menu dan pilih lagu
         int menuResult = showMainMenu(songList, selectedSongIdx);
-        if (menuResult == -1) break;
+        if (menuResult == -1) break; // User keluar
         
         // Parse lagu yang dipilih
         string audioFile;
@@ -369,7 +202,7 @@ int main() {
             }
         }
         
-        // Countdown
+        // Countdown sebelum lagu dimulai
         showCountdown();
         
         // Variabel game
@@ -421,19 +254,6 @@ int main() {
             
             int ch;
             while ((ch = getch()) != ERR) {
-                // Pause menu
-                if (ch == 27) {
-                    if (hasAudio) ma_sound_stop(&music);
-                    bool quitToMenu = showPauseMenu();
-                    if (quitToMenu) {
-                        forceQuit = true;
-                        songFinished = true;
-                        break;
-                    } else {
-                        if (hasAudio) ma_sound_start(&music);
-                    }
-                }
-                
                 if (ch == 'q' || ch == 'Q') { forceQuit = true; songFinished = true; break; }
                 if (ch == '-') offset -= 10;
                 if (ch == '=' || ch == '+') offset += 10;
@@ -558,17 +378,7 @@ int main() {
             ma_engine_uninit(&engine);
         }
         
-        // FITUR 3 & 4: Tampilkan result screen
-        if (!forceQuit) {
-            showResultScreen(songList[selectedSongIdx], score, maxCombo,
-                             countPerfect, countGreat, countBad, countMiss, failed);
-            
-            // Refresh data highscore dari file
-            vector<SongInfo> updatedSongs = scanSongs("songs");
-            for (int i = 0; i < (int)songList.size(); i++) {
-                songList[i].highscore = updatedSongs[i].highscore;
-            }
-        }
+        // Kembali ke menu (tanpa result screen)
         erase();
     }
     
