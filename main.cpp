@@ -8,9 +8,14 @@
 #include <miniaudio.h>
 using namespace std;
 
-int main() {
+
+
+int play(songFiles& song){
     string audioFile;
-    vector<note> notes = osuParser("Turbo - A Cruel Angel's Thesis (Eurobeat Remix) (leledorf) [leledrea's Insane].osu", audioFile);
+    vector<note> notes = osuParser(song.path, audioFile);
+    if(notes.empty() || audioFile.empty()){
+        return -1;
+    }
 
     ma_engine engine;
     if(ma_engine_init(NULL, &engine) != MA_SUCCESS){
@@ -23,13 +28,6 @@ int main() {
         return 1;
     }
 
-    initscr(); //initialize screen
-    start_color(); //start color
-    use_default_colors(); //allows -1 as transparent
-    init_pair(1, COLOR_WHITE, -1);
-    init_pair(2, COLOR_BLUE, -1);
-    noecho();
-    curs_set(0);
     nodelay(stdscr, TRUE); //dont pause when getch() checks for keypress
 
     int height, width;
@@ -39,13 +37,17 @@ int main() {
 
     float rowsPerMs = 0.025f;
     int score = 0;
+    int perfect = 0;
+    int great = 0;
+    int bad = 0;
+    int miss = 0;
     int combo = 0;
     int offset = 10;
     string lastJudgment = "";
     ma_sound_start(&music);
     int laneFlash[4] = {0,0,0,0};
 
-    while (true) {
+    while (!ma_sound_at_end(&music)) {
         float curSec = 0.0f;
         ma_sound_get_cursor_in_seconds(&music, &curSec);
         int currentMs = static_cast<int>(curSec * 1000.0f) + offset;
@@ -54,8 +56,8 @@ int main() {
         int ch;
         while ((ch = getch()) != ERR) {
             if (ch == 'q' || ch == 'Q') {
+                ma_sound_uninit(&music);
                 ma_engine_uninit(&engine);
-                endwin();
                 return 0;
             }
 
@@ -79,12 +81,15 @@ int main() {
                             if (diff <= 50) {
                                 lastJudgment = "PERFECT!";
                                 score += 300;
+                                perfect++;
                             } else if (diff <= 100) {
                                 lastJudgment = "GREAT";
                                 score += 100;
+                                great++;
                             } else {
                                 lastJudgment = "BAD";
                                 score += 50;
+                                bad++;
                             }
                             combo++;
                             break; // Only hit one note per keypress
@@ -99,6 +104,7 @@ int main() {
             if (!n.hit && currentMs - n.time > 150) {
                 n.hit = true;
                 lastJudgment = "MISS";
+                miss++;
                 combo = 0;
             }
         }
@@ -127,13 +133,37 @@ int main() {
                 mvprintw(noteY, noteX, "[##]");
             }
         }
-
         refresh();
         napms(16);
     }
-
     ma_sound_uninit(&music);
     ma_engine_uninit(&engine);
+    saveScore(song, score, perfect, great, bad, miss);
+    return score;
+}
+
+int main() {
+    initscr(); //initialize screen
+    start_color(); //start color
+    use_default_colors(); //allows -1 as transparent
+    init_pair(1, COLOR_WHITE, -1);
+    init_pair(2, COLOR_BLUE, -1);
+    noecho();
+    curs_set(0);
+    vector<songFiles> songs = scan("songs");
+    while(true){
+        string selected = pickSong(songs);
+        if(selected.empty()){
+            break;
+        }
+        for(auto& s : songs){
+            if(s.path == selected){
+                play(s);
+                break;
+            }
+        }
+
+    }
     endwin();
     return 0;
 }

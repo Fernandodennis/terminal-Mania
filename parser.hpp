@@ -23,3 +23,4 @@ struct songFiles{
 vector<note> osuParser(const string& filepth, string& audio);
 vector<songFiles> scan(const string& rootfolder);
 void saveScore(songFiles& song, int score, int perfect, int great, int bad, int miss);
+string pickSong(const vector<songFiles>& songs);

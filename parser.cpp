@@ -6,7 +6,9 @@
 #include <string>
 #include <cmath>
 #include <algorithm>
+#include <filesystem>
 using namespace std;
+namespace fs = std::filesystem;
 
 vector<note> osuParser(const string& filepth, string& audio){
     vector<note> notes;
@@ -25,7 +27,14 @@ vector<note> osuParser(const string& filepth, string& audio){
             audio = line.substr(14);
             if(!audio.empty() && audio[0] == ' '){
                 audio.erase(0,1);
-            }}else if(line=="[HitObjects]"){
+            }
+
+            fs::path osudir = fs::path(filepth).parent_path();
+            if(!osudir.empty()){
+                audio = (osudir/audio).string();
+            }
+
+        }else if(line=="[HitObjects]"){
                 hit = true;
             }else if(hit && line[0] == '['){
                 break;
