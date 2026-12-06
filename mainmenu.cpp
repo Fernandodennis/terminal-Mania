@@ -210,3 +210,317 @@ void showResultScreen(SongInfo& song, int finalScore, int maxCombo,
         in >> highscore;
         in.close();
     }
+
+    // FITUR 4: Tampilkan result sampai user menekan tombol
+    while (true) {
+        erase();
+        int height, width;
+        getmaxyx(stdscr, height, width);
+        
+        // Header
+        if (failed) {
+            attron(COLOR_PAIR(3) | A_BOLD);
+            mvprintw(height/2 - 10, (width - 30)/2, "=== SONG FAILED ===");
+            attroff(COLOR_PAIR(3) | A_BOLD);
+        } else {
+            attron(A_BOLD);
+            mvprintw(height/2 - 10, (width - 30)/2, "=== SONG FINISHED ===");
+            attroff(A_BOLD);
+        }
+        
+        // Nama lagu
+        mvprintw(height/2 - 8, (width - 40)/2, "Song: %s", song.displayName.c_str());
+        
+        // Score & Combo
+        mvprintw(height/2 - 6, (width - 30)/2, "Final Score: %d", finalScore);
+        mvprintw(height/2 - 4, (width - 30)/2, "Max Combo: %d", maxCombo);
+        
+        // Akurasi
+        attron(A_BOLD);
+        mvprintw(height/2 - 2, (width - 30)/2, "Accuracy: %.2f%%", accuracy);
+        attroff(A_BOLD);
+        
+        // Detail judgment (FITUR 3)
+        attron(COLOR_PAIR(2));
+        mvprintw(height/2, (width - 30)/2, "PERFECT: %d", p);
+        attroff(COLOR_PAIR(2));
+        mvprintw(height/2 + 1, (width - 30)/2, "GREAT:   %d", g);
+        mvprintw(height/2 + 2, (width - 30)/2, "BAD:     %d", b);
+        mvprintw(height/2 + 3, (width - 30)/2, "MISS:    %d", m);
+        
+        // Total note
+        mvprintw(height/2 + 5, (width - 30)/2, "Total Notes: %d", totalNotes);
+        
+        // Highscore
+        if (finalScore > highscore) {
+            attron(A_BLINK | A_BOLD);
+            mvprintw(height/2 + 7, (width - 30)/2, "*** NEW HIGHSCORE! ***");
+            attroff(A_BLINK | A_BOLD);
+        } else {
+            mvprintw(height/2 + 7, (width - 30)/2, "Highscore: %d", highscore);
+        }
+        
+        // FITUR 4: Petunjuk tombol kembali
+        attron(A_BOLD);
+        mvprintw(height - 2, (width - 40)/2, "Press ENTER to return to Main Menu");
+        attroff(A_BOLD);
+        
+        refresh();
+        
+        // Tunggu input user (FITUR 4)
+        int ch = getch();
+        if (ch == '\n' || ch == KEY_ENTER || ch == 'q' || ch == 'Q') break;
+        napms(30);
+    }
+}
+
+// ============================================================
+// MAIN FUNCTION
+// ============================================================
+int main() {
+    // FITUR 1: Scan folder songs
+    vector<SongInfo> songList = scanSongs("songs");
+    
+    // Inisialisasi ncurses
+    initscr();
+    start_color();
+    use_default_colors();
+    init_pair(1, COLOR_WHITE, -1);
+    init_pair(2, COLOR_BLUE, -1);
+    init_pair(3, COLOR_RED, -1);
+    init_pair(4, COLOR_GREEN, -1);
+    noecho();
+    curs_set(0);
+    nodelay(stdscr, TRUE);
+    keypad(stdscr, TRUE);
+    
+    int selectedSongIdx = 0;
+    bool running = true;
+    
+    while (running) {
+        // Cek jika tidak ada lagu
+        if (songList.empty()) {
+            erase();
+            mvprintw(LINES/2, (COLS-40)/2, "No .osu files found in 'songs' folder!");
+            mvprintw(LINES/2 + 2, (COLS-40)/2, "Please add .osu files to the 'songs' folder.");
+            refresh();
+            napms(3000);
+            break;
+        }
+        
+        // FITUR 2: Tampilkan menu dan pilih lagu
+        int menuResult = showMainMenu(songList, selectedSongIdx);
+        if (menuResult == -1) break;
+        
+        // Parse lagu yang dipilih
+        string audioFile;
+        vector<note> notes = osuParser(songList[selectedSongIdx].osuPath, audioFile);
+        
+        // Cek apakah audio valid
+        bool hasAudio = !audioFile.empty() && audioFile != "none";
+        
+        // Inisialisasi audio
+        ma_engine engine;
+        ma_sound music;
+        if (hasAudio) {
+            if(ma_engine_init(NULL, &engine) != MA_SUCCESS) { endwin(); return 1; }
+            if(ma_sound_init_from_file(&engine, audioFile.c_str(), 0, NULL, NULL, &music) != MA_SUCCESS) {
+                ma_engine_uninit(&engine); endwin(); return 1;
+            }
+        }
+        
+        // Countdown
+        showCountdown();
+        
+        // Variabel game
+        int height, width;
+        getmaxyx(stdscr, height, width);
+        int startX = (width - 16) / 2;
+        int hitLineY = height - 4;
+        
+        float rowsPerMs = 0.025f;
+        int score = 0, combo = 0, maxCombo = 0, offset = 10;
+        string lastJudgment = "";
+        int countPerfect = 0, countGreat = 0, countBad = 0, countMiss = 0;
+        int hp = 100;
+        bool failed = false;
+        
+        bool keyHeld[4] = {false, false, false, false};
+        int laneFlash[4] = {0,0,0,0};
+        
+        auto startTime = std::chrono::steady_clock::now();
+        bool songFinished = false, forceQuit = false;
+        
+        if (hasAudio) ma_sound_start(&music);
+        
+        // GAME LOOP
+        while (!songFinished) {
+            int currentMs;
+            
+            if (hasAudio) {
+                float curSec = 0.0f;
+                ma_sound_get_cursor_in_seconds(&music, &curSec);
+                currentMs = static_cast<int>(curSec * 1000.0f) + offset;
+                if (ma_sound_at_end(&music)) { songFinished = true; break; }
+            } else {
+                auto now = std::chrono::steady_clock::now();
+                auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - startTime).count();
+                currentMs = static_cast<int>(elapsed) + offset;
+                
+                if (!notes.empty()) {
+                    int lastNoteTime = 0;
+                    for (const auto& n : notes) {
+                        if (n.endTime > lastNoteTime) lastNoteTime = n.endTime;
+                        if (n.time > lastNoteTime) lastNoteTime = n.time;
+                    }
+                    if (currentMs > lastNoteTime + 2000) { songFinished = true; break; }
+                }
+            }
+            
+            for (int i = 0; i < 4; i++) keyHeld[i] = false;
+            
+            int ch;
+            while ((ch = getch()) != ERR) {
+                if (ch == 'q' || ch == 'Q') { forceQuit = true; songFinished = true; break; }
+                if (ch == '-') offset -= 10;
+                if (ch == '=' || ch == '+') offset += 10;
+                
+                int pressedLane = -1;
+                if (ch == 'd' || ch == 'D') pressedLane = 0;
+                else if (ch == 'f' || ch == 'F') pressedLane = 1;
+                else if (ch == 'j' || ch == 'J') pressedLane = 2;
+                else if (ch == 'k' || ch == 'K') pressedLane = 3;
+                
+                if (pressedLane != -1) {
+                    keyHeld[pressedLane] = true;
+                    laneFlash[pressedLane] = 5;
+                    
+                    for (int i = 0; i < (int)notes.size(); i++) {
+                        note& n = notes[i];
+                        if (!n.hit && n.lane == pressedLane) {
+                            int diff = abs(n.time - currentMs);
+                            if (diff <= 150) {
+                                n.hit = true;
+                                if (diff <= 50) {
+                                    lastJudgment = "PERFECT!";
+                                    score += 300;
+                                    countPerfect++;
+                                    hp = min(100, hp+2);
+                                } else if (diff <= 100) {
+                                    lastJudgment = "GREAT";
+                                    score += 100;
+                                    countGreat++;
+                                    hp = min(100, hp+2);
+                                } else {
+                                    lastJudgment = "BAD";
+                                    score += 50;
+                                    countBad++;
+                                }
+                                combo++;
+                                if (combo > maxCombo) maxCombo = combo;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            
+            if (songFinished || failed) break;
+            
+            // Cek miss
+            for (auto& n : notes) {
+                if (!n.hit && currentMs - n.time > 150) {
+                    n.hit = true;
+                    lastJudgment = "MISS";
+                    countMiss++;
+                    combo = 0;
+                    hp -= 10;
+                    if (hp <= 0) { hp = 0; failed = true; songFinished = true; }
+                }
+            }
+            
+            // DRAWING
+            erase();
+            
+            // Health bar
+            int hpBarWidth = 20;
+            int hpFill = (hp * hpBarWidth) / 100;
+            attron(COLOR_PAIR(hp > 30 ? 4 : 3) | A_BOLD);
+            mvprintw(0, 2, "[");
+            for (int i = 0; i < hpBarWidth; i++) {
+                if (i < hpFill) addch('=');
+                else addch('-');
+            }
+            addch(']');
+            attroff(COLOR_PAIR(hp > 30 ? 4 : 3) | A_BOLD);
+            
+            // Score & Combo
+            mvprintw(0, 30, "Score: %d | Combo: %d | Time: %d ms", score, combo, currentMs);
+            
+            // Progress bar
+            int totalJudged = countPerfect + countGreat + countBad + countMiss;
+            if (!notes.empty()) {
+                int progress = (totalJudged * 100) / notes.size();
+                mvprintw(0, 70, "Progress: [");
+                for (int i = 0; i < 20; i++) {
+                    if (i < (progress * 20 / 100)) addch('#');
+                    else addch('.');
+                }
+                addch(']');
+                mvprintw(0, 95, "%d%%", progress);
+            }
+            
+            // Receptor
+            for(int i=0; i<4; i++){
+                int pair = (laneFlash[i]>0) ? 2 : 1;
+                attron(COLOR_PAIR(pair) | A_BOLD);
+                mvprintw(hitLineY, startX + (i*4), "[==]");
+                attroff(COLOR_PAIR(pair) | A_BOLD);
+                if(laneFlash[i]>0) laneFlash[i]--;
+            }
+            
+            mvprintw(hitLineY + 1, startX, " D   F   J   K  ");
+            mvprintw(hitLineY - 2, startX + 4, "%s", lastJudgment.c_str());
+            
+            // Draw notes
+            for (const auto& n : notes) {
+                if (n.hit) continue;
+                
+                int timeUntilHit = n.time - currentMs;
+                int noteY = hitLineY - static_cast<int>(timeUntilHit * rowsPerMs);
+                int noteX = startX + (n.lane * 4);
+                
+                if (noteY >= 1 && noteY <= hitLineY) {
+                    mvprintw(noteY, noteX, "[##]");
+                }
+            }
+            
+            refresh();
+            napms(16);
+        }
+        
+        // Cleanup audio
+        if (hasAudio) {
+            ma_sound_uninit(&music);
+            ma_engine_uninit(&engine);
+        }
+        
+        // FITUR 3, 4, 5: Tampilkan result screen setelah lagu selesai
+        if (!forceQuit) {
+            showResultScreen(songList[selectedSongIdx], score, maxCombo,
+                             countPerfect, countGreat, countBad, countMiss, failed);
+            
+            // Refresh highscore di memori
+            vector<SongInfo> updatedSongs = scanSongs("songs");
+            for (int i = 0; i < (int)songList.size(); i++) {
+                songList[i].highscore = updatedSongs[i].highscore;
+            }
+        }
+        
+        // Kembali ke menu
+        erase();
+    }
+    
+    endwin();
+    return 0;
+}
